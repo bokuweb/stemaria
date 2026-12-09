@@ -34,3 +34,22 @@ cargo run -- --local "$store" inventory
 
 - [Microsoft Graph のリスト項目の更新](https://learn.microsoft.com/en-us/graph/api/listitem-update?view=graph-rest-1.0)
 - [Microsoft Graph のアップロード セッション](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)
+
+## 追記専用 SharePoint リストの検証
+
+稼働中の台帳と分けて、空の検証用リスト `Stemaria Append Probe` を作ります。内部名 `ProbeRevision` の数値列を作り、必須と一意を有効にします。一意列にはインデックスが付きます。`Title` 列は残します。
+
+リストの権限継承を止め、検証ユーザーには閲覧と項目の追加を許可し、編集と削除は付与しません。別グループ経由の編集権限も外してください。管理者の資格情報では権限制限を検証できません。
+
+`STEMARIA_SITE_ID`、`STEMARIA_PROBE_LIST_ID`、検証ユーザーの委任された `STEMARIA_GRAPH_TOKEN` を実行環境に設定します。トークンには対象リストへの読み取りと追加ができる Graph 権限が必要です。
+
+```sh
+cargo run --locked --example sharepoint_append_probe
+```
+
+検証プログラムは同じ連番を並行で登録し、成功が1件で確定行も1件であることを確認します。その行への編集と削除がどちらも HTTP 403 になり、行が維持されることを確認します。競合した側は連番を進めれば追加できることも確認します。誤った権限設定で操作が成功しても、対象はプログラム自身がその実行で作った検証行に限ります。再実行は新しい空の検証リストで行います。
+
+`cargo test --locked --test append_only` は連番とリクエスト ID の一意制約を SQLite でモデル化します。これは競合と再送の検証で、SharePoint の API や権限の実測には検証ユーザーによる上記コマンドの実行が必要です。
+
+- [Microsoft Graph でリスト項目を作る](https://learn.microsoft.com/en-us/graph/api/listitem-create?view=graph-rest-1.0)
+- [SharePoint の追加・編集・削除の権限](https://learn.microsoft.com/en-us/sharepoint/understanding-permission-levels)
