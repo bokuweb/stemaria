@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stemaria 顧客テナント導入手順案</title>
+<style>
+  :root { color-scheme: light; --ink:#142d2c; --sub:#465d5b; --line:#cbd9d4; --accent:#09645b; --paper:#f5f7f4; --tint:#e5f1eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.75 system-ui,"Hiragino Sans","Yu Gothic",sans-serif; }
+  main { max-width:820px; margin:auto; padding:clamp(20px,5vw,56px); }
+  header { padding-bottom:28px; border-bottom:1px solid var(--line); }
+  .product { color:var(--accent); font-weight:750; letter-spacing:.06em; }
+  h1,h2,h3,p { margin:0; }
+  h1 { font-size:clamp(29px,5vw,45px); line-height:1.25; margin:8px 0 14px; }
+  h2 { font-size:24px; line-height:1.35; margin-bottom:16px; }
+  h3 { font-size:17px; line-height:1.45; margin-bottom:5px; }
+  p+p { margin-top:10px; }
+  section { margin-top:32px; }
+  .note,.sub { color:var(--sub); }
+  .note { font-size:.9rem; margin-top:10px; }
+  .callout { background:var(--tint); padding:16px 20px; border-left:4px solid var(--accent); margin-top:16px; }
+  .roles { width:100%; border-collapse:collapse; background:white; }
+  th,td { padding:10px 12px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
+  thead th { background:var(--tint); }
+  tbody th { min-width:5em; }
+  ol { margin:0; padding-left:1.6em; }
+  ol > li { padding:0 0 16px 7px; }
+  ol > li::marker { color:var(--accent); font-weight:750; }
+  ul { margin:8px 0 0; padding-left:1.5em; }
+  a { color:var(--accent); text-underline-offset:.2em; }
+  .screen { margin:12px 0; padding:14px 18px; background:white; border:1px solid var(--line); border-radius:6px; }
+  .screen dt { color:var(--sub); font-size:.88rem; }
+  .screen dd { margin:0 0 8px; overflow-wrap:anywhere; }
+  .screen dd:last-child { margin-bottom:0; }
+  .sources { padding-top:16px; border-top:1px solid var(--line); font-size:.9rem; }
+  @media (max-width:480px) { th,td { padding:8px; font-size:.9rem; } }
+  @media print {
+    body { background:white; font-size:11pt; }
+    main { max-width:none; padding:0; }
+    header { padding-bottom:14px; }
+    section { margin-top:20px; }
+    h2,h3 { break-after:avoid; }
+    li,tr { break-inside:avoid; }
+    a { text-decoration:underline; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="product">stemaria</p>
+    <h1>顧客テナント導入手順案</h1>
+    <p>顧客の SharePoint に台帳を保存し、ブラウザーから閲覧・更新する構成です。利用者は会社の Microsoft 365 アカウントでサインインします。</p>
+    <p class="note">設計段階の手順案です。stemaria の管理画面、権限設定、復元機能は今後実装します。</p>
+  </header>
+
+  <section aria-labelledby="roles">
+    <h2 id="roles">誰が何をできるか</h2>
+    <table class="roles" aria-label="台帳ごとのロール">
+      <thead><tr><th scope="col">ロール</th><th scope="col">stemaria でできること</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">閲覧者</th><td>割り当てられた台帳を開く。残数や履歴を検索する。</td></tr>
+        <tr><th scope="row">更新担当</th><td>閲覧者の操作に加え、入出庫を登録する。訂正は理由を添えて新しい履歴として登録する。</td></tr>
+        <tr><th scope="row">台帳管理者</th><td>利用者とロールを設定する。バックアップの状態を確認し、復元先を指定する。在庫の更新が必要な管理者には更新担当も割り当てる。</td></tr>
+      </tbody>
+    </table>
+    <p class="note">ロールは台帳ごとです。同じ人を「備品台帳では更新担当」「在庫台帳では閲覧者」に設定できます。未割り当ての人には台帳を公開しません。</p>
+    <div class="callout">
+      <p><strong>SharePoint の保存領域への書き込みは stemaria サービスに限定します。</strong> 閲覧者と更新担当は stemaria 上のロールです。標準構成ではどちらにも保存用サイトの閲覧・編集・削除権限を付けません。画面は権限のあるレコードを stemaria API から取得します。サービスは書き込み要求ごとに、本人の所属テナント、対象台帳、ロール、入力内容を確認します。</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="setup">
+    <h2 id="setup">顧客管理者の初回セットアップ</h2>
+    <ol>
+      <li>
+        <h3>保存先を決める</h3>
+        <p>顧客の SharePoint に stemaria 用の専用サイトを用意します。既存の広い編集権限を引き継がないよう、一般利用者に保存領域の直接編集・削除権限が付いていないことを確認します。</p>
+      </li>
+      <li>
+        <h3>Microsoft Entra で stemaria を承認する</h3>
+        <p>提供側は Microsoft Entra にマルチテナントアプリを登録し、承認後に戻る URL と Microsoft Graph のアプリケーション権限 <code>Sites.Selected</code> を設定します。顧客管理者は stemaria のセットアップ URL を開き、「Microsoft 365 に接続」を選びます。Microsoft の画面で組織名・アプリ名・要求権限を確認して承認します。Graph のアプリケーション権限の同意には、特権ロール管理者などの権限が必要です。承認後、顧客テナントに stemaria のエンタープライズ アプリケーションが作成されます。 <a href="https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent">管理者による同意</a></p>
+      </li>
+      <li>
+        <h3>専用サイトにアクセスを付与する</h3>
+        <p>同意のあと、顧客のセットアップ担当が選んだサイトに対し、管理者用ツールから stemaria のアプリ ID に <code>write</code> を付与します。Graph では <code>POST /sites/{siteId}/permissions</code> を使い、この操作だけに <code>Sites.FullControl.All</code> が必要です。委任トークンで実行する場合は、SharePoint 管理者以上で、対象サイトのメンバーでもあるアカウントを使います。通常の stemaria サービスは <code>Sites.Selected</code> で接続します。専用サイトへの読み書きを確認してから台帳を作成します。 <a href="https://learn.microsoft.com/en-us/graph/permissions-selected-overview">サイト単位の権限付与</a> · <a href="https://learn.microsoft.com/en-us/graph/api/site-post-permissions?view=graph-rest-1.0">権限付与 API</a></p>
+      </li>
+      <li>
+        <h3>台帳を作り、利用者を割り当てる</h3>
+        <p>例えば「東京倉庫 在庫台帳」を作り、山田さんを閲覧者、佐藤さんを更新担当に割り当てます。利用者には同じ台帳の URL を共有します。</p>
+      </li>
+      <li>
+        <h3>利用開始前に権限と復元を確認する</h3>
+        <ul>
+          <li>閲覧者でサインインし、台帳を読めることと、更新要求が拒否されることを確認します。</li>
+          <li>更新担当でテスト入庫を登録し、閲覧者の画面に反映されることを確認します。</li>
+          <li>バックアップを元の台帳とは別の保存先に設定し、検証用の台帳へ復元して、残数と履歴が一致することを確認します。</li>
+        </ul>
+      </li>
+    </ol>
+    <p class="note">Entra の管理者同意と、SharePoint の対象サイトへのアクセス付与は、それぞれ必要です。通常運用の stemaria サービスには専用サイトへのアクセスを割り当てます。</p>
+  </section>
+
+  <section aria-labelledby="setup-example">
+    <h2 id="setup-example">接続と権限の設定画面案</h2>
+    <h3>初回のみ「SharePoint に接続」</h3>
+    <dl class="screen">
+      <dt>接続先のサイト URL</dt><dd><code>https://contoso.sharepoint.com/sites/stemaria-storage</code></dd>
+      <dt>接続対象</dt><dd>Contoso の Microsoft 365 テナント</dd>
+      <dt>表示する状態</dt><dd>Entra で承認済み、サイトへの権限付与待ち、接続済み</dd>
+    </dl>
+    <p>初版では、顧客管理者が専用サイトの URL を入力し、自社の管理者セッションでセットアップ用 PowerShell を実行する想定です。スクリプトがそのサイトにだけ stemaria のアプリ ID を割り当て、stemaria の画面で接続を確認します。</p>
+
+    <h3 style="margin-top:16px">日常の設定「東京倉庫 在庫台帳 → アクセス権」</h3>
+    <table class="roles">
+      <thead><tr><th scope="col">利用者・グループ</th><th scope="col">台帳の権限</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A さん</th><td>更新担当</td></tr>
+        <tr><th scope="row">B さん</th><td>閲覧者</td></tr>
+        <tr><th scope="row">倉庫担当グループ</th><td>更新担当（グループ連携を有効にした場合）</td></tr>
+      </tbody>
+    </table>
+    <p class="note">初版は個人を指定する形が簡単です。部署で管理したい顧客には、Entra の動的セキュリティグループを台帳のロールにひも付けられる構成を検討します。例えば <code>user.department -eq "物流部"</code> に一致する利用者を登録できます。動的グループには対応ライセンスが必要です。 <a href="https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership">Entra の動的グループ</a></p>
+    <p>利用者に保存用サイトの権限がなければ、SharePoint の URL を直接開いて台帳を変更することはできません。サイト所有者や、サイトへのアクセスを自分に付与できる顧客の管理者は例外です。 <a href="https://learn.microsoft.com/en-us/sharepoint/sharepoint-admin-role">SharePoint 管理者の権限</a></p>
+  </section>
+
+  <section aria-labelledby="use">
+    <h2 id="use">利用者の日常操作</h2>
+    <ol>
+      <li>共有された stemaria の URL をブラウザーで開きます。</li>
+      <li>会社の Microsoft 365 アカウントでサインインします。</li>
+      <li>閲覧者は台帳を確認します。更新担当は入出庫を登録できます。</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="clients">
+    <h2 id="clients">ブラウザー版と GPUI デスクトップ版</h2>
+    <p><strong>ブラウザー版</strong>は URL を開いて利用します。<strong>GPUI 版</strong>は端末にインストールするネイティブアプリです。サインイン時に OS の既定ブラウザーで Microsoft の画面を開き、認証コードをアプリに戻します。デスクトップ版は公開クライアントとして PKCE を使い、ユーザーのトークンで stemaria API を呼びます。SharePoint 書き込み用の資格情報はサービス側で管理します。 <a href="https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-acquire-token-interactive">デスクトップアプリの Microsoft サインイン</a></p>
+    <p>どちらの画面も同じ stemaria API を使います。台帳ごとの閲覧・更新権限はサービスが判定します。GPUI 版では、ダウンロード済みの差分を端末の SQLite に保存する機能を追加できます。</p>
+  </section>
+
+  <section aria-labelledby="hosting">
+    <h2 id="hosting">React 画面のホスティング</h2>
+    <p><strong>標準構成案</strong>では、stemaria 提供側が React の Web UI と Rust API を HTTPS で配信します。ブラウザーは Web UI の URL を直接開き、Teams タブも同じ UI を読み込みます。台帳の保存先は顧客の SharePoint です。</p>
+    <p><strong>顧客の SharePoint で画面を配信する構成</strong>では、React を SharePoint Framework（SPFx）の Web パーツに組み込みます。顧客管理者が SharePoint の App Catalog にパッケージを展開し、必要なら Teams へ同期します。SharePoint が配信するのは画面です。閲覧・更新の権限を判定して書き込む Rust API は別の実行環境に置きます。 <a href="https://learn.microsoft.com/en-us/sharepoint/dev/spfx/web-parts/get-started/using-web-part-as-ms-teams-tab">SPFx Web パーツを Teams タブにする手順</a></p>
+  </section>
+
+  <section aria-labelledby="teams">
+    <h2 id="teams">Teams アプリのインストールは任意</h2>
+    <p><strong>通常の導入はブラウザーで完結します。</strong> Teams のチャットやチャネルに URL を共有しても、そのリンクからブラウザーで開く使い方なら Teams アプリのインストールは不要です。</p>
+    <p>タブ版では、利用者が Teams のチャネルで「在庫台帳」タブを開くと、その中に stemaria の Web UI が表示されます。検索や入出庫の登録も Teams 内で行えます。提供側は表示する HTTPS ページを Teams アプリのマニフェストに指定し、埋め込みと Teams 用のサインインに対応します。顧客側は Teams の管理ポリシーに従ってアプリを配布し、必要なチャネルにタブを追加します。台帳の閲覧・更新権限は引き続き stemaria のロールで管理します。 <a href="https://learn.microsoft.com/en-us/microsoftteams/teams-custom-app-policies-and-settings">Teams のカスタムアプリ配布</a> · <a href="https://learn.microsoft.com/en-us/microsoftteams/platform/tabs/how-to/tab-requirements">Teams タブの要件</a></p>
+  </section>
+
+  <section class="sources" aria-labelledby="refs">
+    <h2 id="refs">Microsoft の関連資料</h2>
+    <ul>
+      <li><a href="https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/create-service-principal-cross-tenant">顧客テナントへのマルチテナント アプリの追加</a></li>
+      <li><a href="https://learn.microsoft.com/ja-jp/graph/permissions-selected-overview">SharePoint と OneDrive の選択型アクセス権限</a></li>
+      <li><a href="https://learn.microsoft.com/ja-jp/microsoftteams/teams-custom-app-policies-and-settings">Teams のカスタムアプリ ポリシー</a></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

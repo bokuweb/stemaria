@@ -2,6 +2,8 @@
 
 SharePoint に変更ログを保存し、各クライアントの SQLite で確定済みの在庫を復元する Rust の試作です。
 
+[顧客テナント導入手順案](docs/stemaria-onboarding.html) に、Microsoft Entra の承認、台帳の権限設定、Web と Teams での配布案をまとめています。
+
 ## 手元で試す
 
 Rust を用意し、リポジトリのルートで実行します。新しい一時ディレクトリを使います。
